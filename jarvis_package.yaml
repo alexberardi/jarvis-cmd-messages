@@ -1,7 +1,7 @@
 name: "messages"
 display_name: "Messages (iMessage)"
 description: "Check, read, and reply to iMessages by voice through a jarvis-osx-api instance running on the user's Mac. Sending is always draft -> voice-approve -> send; nothing is ever sent automatically."
-version: "0.1.0"
+version: "0.2.0"
 min_jarvis_version: "0.1.115"
 # SDK 0.4.1: same floor as medication — user-scoped secrets (value picker,
 # scope enforcement) plus the callback/act_on_items machinery this bundle

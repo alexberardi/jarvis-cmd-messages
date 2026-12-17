@@ -19,6 +19,12 @@ from jarvis_command_sdk import (
     RequestInformation,
 )
 
+# Board tiles with a store preview came with SDK 0.26.0; an older node offers no tile.
+try:
+    from jarvis_command_sdk import BoardTile, ListTile, TileNotice, TileRow
+except ImportError:  # pragma: no cover - older SDK
+    BoardTile = None
+
 from messages_shared.guards import ThreadCallbacksMixin, bound_client_or_refusal, osx_secrets
 from messages_shared.osx_client import OsxApiError
 from messages_shared.phrasing import chat_label, summarize_unread
@@ -110,3 +116,45 @@ class CheckTextsCommand(ThreadCallbacksMixin, IJarvisCommand):
             for chat in chats
         ]
         return CommandResponse.with_items(message, items, context_data={"total": unread.get("total")})
+
+    # ── Board tile (jarvis-server docs/PACKAGE-TILES.md) ──────────────────────
+    # Read-only: no buttons, sending stays draft -> voice-approve -> send.
+
+    @property
+    def board_tiles(self) -> list:
+        if BoardTile is None or "preview" not in getattr(BoardTile, "__dataclass_fields__", {}):
+            return []
+        return [BoardTile(
+            id="unread",
+            title="Unread texts",
+            shape="list",
+            description="Your unread iMessages, one row per conversation with its latest text",
+            scope="personal",
+            refresh_seconds=300,
+            preview=ListTile(rows=[
+                TileRow("Sarah", "Running 10 min late, grab a table?", "message-text-outline"),
+                TileRow("Mom", "Did you get the photos from Sunday?", "message-text-outline"),
+                TileRow("Soccer parents", "Practice moved to Field 3 tomorrow", "message-text-outline"),
+            ], empty="No new texts"),
+        )]
+
+    def tile_data(self, tile_id: str, params: dict, request_info: RequestInformation):
+        """The viewer's unread conversations from their Mac. Never marks anything read."""
+        if tile_id != "unread":
+            raise ValueError(f"Unknown tile {tile_id!r}")
+        client, refusal = bound_client_or_refusal(request_info)
+        if refusal:
+            return TileNotice("Link your Mac in the Jarvis app to see your texts")
+        chats = client.unread().get("chats") or []
+        return ListTile(rows=[
+            TileRow(chat_label(c), _latest_text(c), "message-text-outline") for c in chats
+        ], empty="No new texts")
+
+
+def _latest_text(chat: dict) -> str | None:
+    """The newest unread text, already sanitized by the Mac (attachments and links replaced)."""
+    for m in reversed(chat.get("messages") or []):
+        text = str(m.get("spoken_text") or m.get("text") or "").strip()
+        if text:
+            return text
+    return None
